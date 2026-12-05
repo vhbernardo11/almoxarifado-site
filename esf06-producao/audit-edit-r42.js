@@ -52,18 +52,21 @@ function v42day(v){return v?String(v).slice(0,10):''}
 function v42active(c){return ['ativa','latente','controlada'].includes(c.clinical_status)&&!c.ended_on}
 function v42model(data){
   return V42_PRESETS.map(p=>{
-    const rows=(data.conditions||[]).filter(c=>c.condition_key===p.key);
-    const a=rows.filter(v42active).sort((x,y)=>String(y.recorded_on||'').localeCompare(String(x.recorded_on||''))||String(y.id).localeCompare(String(x.id)))[0];
+    const keyed=(data.conditions||[]).filter(c=>c.condition_key===p.key&&v42active(c));
+    const candidates=(data.conditions||[]).filter(c=>c.suggested_key===p.key&&v42active(c));
+    const ambiguous=candidates.length>1||(candidates.length>0&&keyed.length>0);
+    const unkeyed=!keyed.length&&candidates.length===1;
+    const a=(keyed.length?keyed:candidates).slice().sort((x,y)=>String(y.recorded_on||'').localeCompare(String(x.recorded_on||''))||String(y.id).localeCompare(String(x.id)))[0];
     const flag=data.person.flags?.[p.flag]===true||(p.key==='saude_mental'&&data.person.flags?.saudeMental===true);
-    return {...p,active:!!a||flag,legacy:flag&&!a,needsSync:!!a&&!flag,record:a||null,verification:['autorreferida','confirmada','nao_confirmada'].includes(a?.verification_status)?a.verification_status:'autorreferida',onset:v42day(a?.onset_on),dpp:v42day(a?.details?.expected_delivery_on),notes:String(a?.notes||'').trim()};
+    return {...p,active:!!a||flag,legacy:flag&&!a,needsSync:!!a&&!flag,unkeyed,ambiguous,record:a||null,verification:['autorreferida','confirmada','nao_confirmada'].includes(a?.verification_status)?a.verification_status:'autorreferida',onset:v42day(a?.onset_on),dpp:v42day(a?.details?.expected_delivery_on),notes:String(a?.notes||'').trim()};
   });
 }
 function v42diff(model,items){
   const out=[];
   for(const m of model){
-    const n=items.find(x=>x.key===m.key);if(!n)continue;
+    const n=items.find(x=>x.key===m.key);if(!n||m.ambiguous)continue;
     if(n.active===m.active&&!n.regularize&&(!n.active||(n.verification===m.verification&&n.onset===m.onset&&n.dpp===m.dpp&&n.notes===m.notes)))continue;
-    if(m.legacy&&n.active&&!n.regularize)continue;
+    if((m.legacy||m.unkeyed)&&n.active&&!n.regularize)continue;
     out.push({key:m.key,active:n.active,verification_status:n.verification,onset_on:n.onset||null,expected_delivery_on:m.key==='gestante'?(n.dpp||null):null,ended_on:!n.active?(n.end||null):null,notes:n.notes||null,regularize:!!n.regularize});
   }
   return out;
@@ -93,7 +96,7 @@ async function conditionsSheet(personId){
     const d=document.createElement('div');d.className='audit-condition';d.dataset.v42Key=m.key;
     const id='v42-'+m.key;
     d.innerHTML='<label style="display:flex;align-items:center;gap:10px;font-size:16px;font-weight:800;cursor:pointer"><input type="checkbox" class="v42-check" style="width:22px;height:22px;flex:0 0 auto" id="'+id+'"> <span>'+esc(m.label)+'</span></label>'+
-      ((m.legacy||m.needsSync)?'<div class="audit-note">'+(m.legacy?'Marcador legado sem condição ativa padronizada. Mantido até sua revisão explícita.':'Condição ativa sem marcador correspondente. Confirme a regularização para sincronizar.')+'</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="v42-regularize" style="width:20px;height:20px"> Regularizar registro ativo</label>':'')+
+      ((m.ambiguous)?'<div class="audit-note">Mais de um registro ativo corresponde a este marcador. Revise em Outras condições antes de editar.</div>':(m.legacy||m.needsSync||m.unkeyed)?'<div class="audit-note">'+(m.unkeyed?'Condição ativa já registrada, mas sem chave padronizada. Regularizar mantém a ficha, as datas e as observações existentes; para editar detalhes, reabra a ficha após salvar.':m.legacy?'Marcador legado sem condição ativa padronizada. Mantido até sua revisão explícita.':'Condição ativa sem marcador correspondente. Confirme a regularização para sincronizar.')+'</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="v42-regularize" style="width:20px;height:20px"> Regularizar registro ativo</label>':'')+
       '<details class="v42-details"><summary style="font-size:13px;color:#526176;cursor:pointer">Detalhes e datas</summary><div class="audit-grid"><div><label>Confirmação</label><select class="v42-verify"><option value="autorreferida">Autorreferida</option><option value="confirmada">Confirmada</option><option value="nao_confirmada">Não confirmada</option></select></div><div><label>Início (se conhecido)</label><input class="v42-onset" type="date"></div>'+
       (m.key==='gestante'?'<div><label>Data provável do parto (opcional)</label><input class="v42-dpp" type="date"></div>':'')+
       '<div class="v42-end-wrap" hidden><label>Encerramento (se conhecido)</label><input type="date" class="v42-end"></div></div><label>Observações</label><textarea class="v42-notes" rows="2" maxlength="1000"></textarea></details>';
@@ -101,6 +104,8 @@ async function conditionsSheet(personId){
     chk.checked=m.active;d.querySelector('.v42-verify').value=['autorreferida','confirmada','nao_confirmada'].includes(m.verification)?m.verification:'autorreferida';
     d.querySelector('.v42-onset').value=m.onset;d.querySelector('.v42-notes').value=m.notes;
     if(d.querySelector('.v42-dpp'))d.querySelector('.v42-dpp').value=m.dpp;
+    if(m.ambiguous){chk.disabled=true;d.querySelectorAll('select,input[type=date],textarea').forEach(x=>x.disabled=true)}
+    if(m.unkeyed&&!m.ambiguous){d.querySelectorAll('.v42-verify,.v42-onset,.v42-dpp,.v42-notes').forEach(x=>x.disabled=true)}
     chk.onchange=()=>{end.hidden=chk.checked||!m.active;detail.open=true;if(reg&&!chk.checked)reg.checked=false;update()};
     if(reg)reg.onchange=()=>{if(reg.checked){chk.checked=true;end.hidden=true;detail.open=true}update()};
     d.querySelectorAll('select,input[type=date],textarea').forEach(x=>{x.oninput=update;x.onchange=update});
