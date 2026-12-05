@@ -72,7 +72,7 @@ function v42diff(model,items){
   return out;
 }
 async function conditionsSheet(personId){
-  const s=sheet('<button class="x" data-audit-close aria-label="Voltar à ficha">×</button><h2>Condições e grupos prioritários · V42.2</h2><div class="audit-loading">Consultando cadastro…</div>');
+  const s=sheet('<button class="x" data-audit-close aria-label="Voltar à ficha">×</button><h2>Condições e grupos prioritários · V42.3</h2><div class="audit-loading">Consultando cadastro…</div>');
   let data,model,saving=false,dirty=false;
   try{data=await v42request('current',{person_id:personId});model=v42model(data)}
   catch(e){s.box.querySelector('.audit-loading').textContent=e.message;return}
@@ -137,18 +137,16 @@ async function conditionsSheet(personId){
     }
     // Saving and refreshing are independent. A failed refresh must never be reported as a failed save.
     dirty=false;status.textContent='Gravação confirmada. Voltando à ficha…';save.textContent='Salvo ✓';
-    const parent=Array.from(document.querySelectorAll('[data-person-record-id]')).find(x=>x.dataset.personRecordId===String(personId));
     try{
-      await loadPopulation();
-      await renderPage();
-      parent?.closest('.back')?.remove();
+      if(typeof window.__acsV42RefreshConditions!=='function')throw Error('Atualizador V42 indisponível.');
+      await window.__acsV42RefreshConditions(personId);
       s.close();
-      await openPerson(personId);
-      toast('Condições salvas com sucesso.');
     }catch(err){
       saving=false;save.disabled=true;
-      if(s.back.isConnected){status.textContent='Gravação confirmada. Não foi possível atualizar a tela; volte e abra a ficha novamente.';area.querySelector('#v42-back').textContent='Voltar à ficha'}
-      else toast('Gravação confirmada. Abra a ficha novamente para atualizar a tela.');
+      status.textContent='Gravação confirmada no Supabase. A lista precisa ser recarregada.';
+      area.querySelector('#v42-back').textContent='Voltar à ficha';
+      const retry=document.createElement('button');retry.type='button';retry.className='btn teal block';retry.style.marginTop='10px';retry.textContent='Recarregar lista e indicadores';
+      retry.onclick=()=>location.reload();status.after(retry);
     }
   };
   update();
