@@ -45,7 +45,7 @@ async function v42request(action,data){
   if(!token)throw Error('Abra o sistema no navegador autorizado.');
   const r=await fetch(V42_API,{method:'POST',headers:{'content-type':'application/json','x-acs-access':token},body:JSON.stringify({action,...data}),cache:'no-store',referrerPolicy:'no-referrer'});
   const j=await r.json().catch(()=>({error:'Resposta inválida do servidor.'}));
-  if(!r.ok)throw Error(j.error||'Não foi possível realizar a operação.');
+  if(!r.ok)throw Object.assign(Error(j.error||'Não foi possível realizar a operação.'),{status:r.status,code:j.code||''});
   return j;
 }
 function v42day(v){return v?String(v).slice(0,10):''}
@@ -72,13 +72,13 @@ function v42diff(model,items){
   return out;
 }
 async function conditionsSheet(personId){
-  const s=sheet('<button class="x" data-audit-close>×</button><h2>Condições e grupos prioritários · V42</h2><div class="audit-loading">Consultando cadastro…</div>');
+  const s=sheet('<button class="x" data-audit-close aria-label="Voltar à ficha">×</button><h2>Condições e grupos prioritários · V42.2</h2><div class="audit-loading">Consultando cadastro…</div>');
   let data,model,saving=false,dirty=false;
   try{data=await v42request('current',{person_id:personId});model=v42model(data)}
   catch(e){s.box.querySelector('.audit-loading').textContent=e.message;return}
   if(!s.back.isConnected)return;
   const area=document.createElement('div');s.box.querySelector('.audit-loading')?.remove();s.box.appendChild(area);
-  area.innerHTML='<div class="sub">'+esc(title(data.person.full_name))+' · Família '+esc(data.person.family_code||'')+'</div><div class="audit-note">Marque somente as condições informadas ou verificadas. Desmarcar encerra a condição, sem apagar o histórico. Datas desconhecidas podem ficar vazias.</div><div id="v42-list"></div><p id="v42-status" role="status" aria-live="polite" style="font-size:13px"></p><button class="audit-save" id="v42-save" disabled>Salvar alterações no Supabase</button><button class="btn soft block" id="v42-other" style="margin-top:10px">Outras condições / registros não padronizados</button><details style="margin-top:12px"><summary>Histórico de condições</summary><div id="v42-history"></div></details>';
+  area.innerHTML='<div class="sub">'+esc(title(data.person.full_name))+' · Família '+esc(data.person.family_code||'')+'</div><div class="audit-note">Marque somente as condições informadas ou verificadas. Desmarcar encerra a condição, sem apagar o histórico. Datas desconhecidas podem ficar vazias.</div><div id="v42-list"></div><p id="v42-status" role="status" aria-live="polite" style="font-size:13px"></p><button class="audit-save" id="v42-save" disabled>Salvar e voltar à ficha</button><button class="btn soft block" id="v42-back" style="margin-top:10px">Voltar sem gravar</button><button class="btn soft block" id="v42-other" style="margin-top:10px">Outras condições / registros não padronizados</button><details style="margin-top:12px"><summary>Histórico de condições</summary><div id="v42-history"></div></details>';
   const list=area.querySelector('#v42-list'),save=area.querySelector('#v42-save'),status=area.querySelector('#v42-status');
   const hist=area.querySelector('#v42-history');
   for(const c of data.conditions||[]){
@@ -96,7 +96,7 @@ async function conditionsSheet(personId){
     const d=document.createElement('div');d.className='audit-condition';d.dataset.v42Key=m.key;
     const id='v42-'+m.key;
     d.innerHTML='<label style="display:flex;align-items:center;gap:10px;font-size:16px;font-weight:800;cursor:pointer"><input type="checkbox" class="v42-check" style="width:22px;height:22px;flex:0 0 auto" id="'+id+'"> <span>'+esc(m.label)+'</span></label>'+
-      ((m.ambiguous)?'<div class="audit-note">Mais de um registro ativo corresponde a este marcador. Revise em Outras condições antes de editar.</div>':(m.legacy||m.needsSync||m.unkeyed)?'<div class="audit-note">'+(m.unkeyed?'Condição ativa já registrada, mas sem chave padronizada. Regularizar mantém a ficha, as datas e as observações existentes; para editar detalhes, reabra a ficha após salvar.':m.legacy?'Marcador legado sem condição ativa padronizada. Mantido até sua revisão explícita.':'Condição ativa sem marcador correspondente. Confirme a regularização para sincronizar.')+'</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="v42-regularize" style="width:20px;height:20px"> Regularizar registro ativo</label>':'')+
+      ((m.ambiguous)?'<div class="audit-note">Mais de um registro ativo corresponde a este marcador. Revise em Outras condições antes de editar.</div>':(m.legacy||m.needsSync||m.unkeyed)?'<div class="audit-note">'+(m.unkeyed?'Condição ativa já registrada, mas sem chave padronizada. Regularizar mantém a ficha, as datas e as observações existentes; para editar detalhes, reabra a ficha após salvar.':m.legacy?'Marcador legado sem condição ativa padronizada. Mantido até sua revisão explícita.':'Condição ativa sem marcador correspondente. Confirme a regularização para sincronizar.')+'</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="v42-regularize" style="width:20px;height:20px"> Sincronizar registro existente</label>':'')+
       '<details class="v42-details"><summary style="font-size:13px;color:#526176;cursor:pointer">Detalhes e datas</summary><div class="audit-grid"><div><label>Confirmação</label><select class="v42-verify"><option value="autorreferida">Autorreferida</option><option value="confirmada">Confirmada</option><option value="nao_confirmada">Não confirmada</option></select></div><div><label>Início (se conhecido)</label><input class="v42-onset" type="date"></div>'+
       (m.key==='gestante'?'<div><label>Data provável do parto (opcional)</label><input class="v42-dpp" type="date"></div>':'')+
       '<div class="v42-end-wrap" hidden><label>Encerramento (se conhecido)</label><input type="date" class="v42-end"></div></div><label>Observações</label><textarea class="v42-notes" rows="2" maxlength="1000"></textarea></details>';
@@ -112,20 +112,44 @@ async function conditionsSheet(personId){
     list.appendChild(d);
   }
   const close=()=>{if(saving)return;if(!dirty||confirm('Descartar alterações não salvas?'))s.close()};
+  area.querySelector('#v42-back').onclick=close;
   s.box.querySelector('[data-audit-close]').onclick=close;
-  s.back.addEventListener('click',e=>{if(e.target===s.back&&dirty){e.stopImmediatePropagation();close()}},true);
-  area.querySelector('#v42-other').onclick=()=>{if(dirty&&!confirm('Descartar alterações não salvas e abrir outras condições?'))return;s.close();legacyConditionsSheet(personId)};
+  s.back.addEventListener('click',e=>{if(e.target===s.back){e.stopImmediatePropagation();close()}},true);
+  area.querySelector('#v42-other').onclick=()=>{if(saving)return;if(dirty&&!confirm('Descartar alterações não salvas e abrir outras condições?'))return;s.close();legacyConditionsSheet(personId)};
   save.onclick=async()=>{
     if(saving)return;
     const changes=v42diff(model,items());if(!changes.length)return;
     if(!confirm('Confirma gravar '+changes.length+' alteração(ões) neste cadastro? O histórico será preservado.'))return;
     saving=true;save.disabled=true;save.textContent='Salvando…';status.textContent='Aguardando confirmação do Supabase.';
+    let result;
     try{
-      const result=await v42request('save',{person_id:personId,snapshot:data.snapshot,changes});
+      result=await v42request('save',{person_id:personId,snapshot:data.snapshot,changes});
       if(!result.ok)throw Error('Gravação não confirmada.');
-      dirty=false;status.textContent='Gravação confirmada. Atualizando os indicadores…';save.textContent='Salvo ✓';
-      alert('Condições salvas e auditadas. O painel será atualizado.');location.reload();
-    }catch(err){saving=false;save.textContent='Salvar alterações no Supabase';save.disabled=false;status.textContent=err.message+' Nenhuma nova gravação foi confirmada. Confira o cadastro antes de repetir.'}
+    }catch(err){
+      saving=false;save.textContent='Salvar e voltar à ficha';save.disabled=false;
+      status.textContent=err.message+(err.code?' ['+err.code+']':'')+' Nenhuma gravação foi confirmada nesta tentativa.';
+      if(err.code==='STALE_CONDITION'){
+        save.disabled=true;
+        const retry=document.createElement('button');retry.type='button';retry.className='btn soft block';retry.style.marginTop='10px';retry.textContent='Reabrir ficha atualizada';
+        retry.onclick=()=>{s.close();conditionsSheet(personId)};status.after(retry);
+      }
+      return;
+    }
+    // Saving and refreshing are independent. A failed refresh must never be reported as a failed save.
+    dirty=false;status.textContent='Gravação confirmada. Voltando à ficha…';save.textContent='Salvo ✓';
+    const parent=Array.from(document.querySelectorAll('[data-person-record-id]')).find(x=>x.dataset.personRecordId===String(personId));
+    try{
+      await loadPopulation();
+      await renderPage();
+      parent?.closest('.back')?.remove();
+      s.close();
+      await openPerson(personId);
+      toast('Condições salvas com sucesso.');
+    }catch(err){
+      saving=false;save.disabled=true;
+      if(s.back.isConnected){status.textContent='Gravação confirmada. Não foi possível atualizar a tela; volte e abra a ficha novamente.';area.querySelector('#v42-back').textContent='Voltar à ficha'}
+      else toast('Gravação confirmada. Abra a ficha novamente para atualizar a tela.');
+    }
   };
   update();
 }
