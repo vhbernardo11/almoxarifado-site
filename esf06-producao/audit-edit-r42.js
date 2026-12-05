@@ -55,7 +55,7 @@ function v42model(data){
     const rows=(data.conditions||[]).filter(c=>c.condition_key===p.key);
     const a=rows.filter(v42active).sort((x,y)=>String(y.recorded_on||'').localeCompare(String(x.recorded_on||''))||String(y.id).localeCompare(String(x.id)))[0];
     const flag=data.person.flags?.[p.flag]===true||(p.key==='saude_mental'&&data.person.flags?.saudeMental===true);
-    return {...p,active:!!a||flag,legacy:flag&&!a,record:a||null,verification:a?.verification_status||'autorreferida',onset:v42day(a?.onset_on),dpp:v42day(a?.details?.expected_delivery_on),notes:a?.notes||''};
+    return {...p,active:!!a||flag,legacy:flag&&!a,needsSync:!!a&&!flag,record:a||null,verification:['autorreferida','confirmada','nao_confirmada'].includes(a?.verification_status)?a.verification_status:'autorreferida',onset:v42day(a?.onset_on),dpp:v42day(a?.details?.expected_delivery_on),notes:String(a?.notes||'').trim()};
   });
 }
 function v42diff(model,items){
@@ -93,7 +93,7 @@ async function conditionsSheet(personId){
     const d=document.createElement('div');d.className='audit-condition';d.dataset.v42Key=m.key;
     const id='v42-'+m.key;
     d.innerHTML='<label style="display:flex;align-items:center;gap:10px;font-size:16px;font-weight:800;cursor:pointer"><input type="checkbox" class="v42-check" style="width:22px;height:22px;flex:0 0 auto" id="'+id+'"> <span>'+esc(m.label)+'</span></label>'+
-      (m.legacy?'<div class="audit-note">Marcador legado sem condição ativa padronizada. Mantido até sua revisão explícita.</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="v42-regularize" style="width:20px;height:20px"> Regularizar registro ativo</label>':'')+
+      ((m.legacy||m.needsSync)?'<div class="audit-note">'+(m.legacy?'Marcador legado sem condição ativa padronizada. Mantido até sua revisão explícita.':'Condição ativa sem marcador correspondente. Confirme a regularização para sincronizar.')+'</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="v42-regularize" style="width:20px;height:20px"> Regularizar registro ativo</label>':'')+
       '<details class="v42-details"><summary style="font-size:13px;color:#526176;cursor:pointer">Detalhes e datas</summary><div class="audit-grid"><div><label>Confirmação</label><select class="v42-verify"><option value="autorreferida">Autorreferida</option><option value="confirmada">Confirmada</option><option value="nao_confirmada">Não confirmada</option></select></div><div><label>Início (se conhecido)</label><input class="v42-onset" type="date"></div>'+
       (m.key==='gestante'?'<div><label>Data provável do parto (opcional)</label><input class="v42-dpp" type="date"></div>':'')+
       '<div class="v42-end-wrap" hidden><label>Encerramento (se conhecido)</label><input type="date" class="v42-end"></div></div><label>Observações</label><textarea class="v42-notes" rows="2" maxlength="1000"></textarea></details>';
