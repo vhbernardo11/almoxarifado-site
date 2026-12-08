@@ -16,7 +16,7 @@ Deno.serve(async(req:Request)=>{
  try{
   const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
   const hex=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
-  const [actor]=await db`select l.user_id from private.acs_visit_access_links l join public.acs_profiles p on p.id=l.user_id where l.token_hash=${hex} and l.active=true and p.active=true limit 1`;
+  const [actor]=await db`select l.user_id from private.acs_visit_access_links l join public.acs_profiles p on p.id=l.user_id where l.token_hash=${hex} and l.active=true and p.active=true and p.role='admin' and p.microarea='01' limit 1`;
   if(!actor)return reply({error:"Acesso inválido ou revogado"},401,origin);
   const raw=await req.text();if(raw.length>2000000)return reply({error:"Registro muito grande"},413,origin);
   let b;try{b=JSON.parse(raw)}catch{return reply({error:"JSON inválido"},400,origin)}
