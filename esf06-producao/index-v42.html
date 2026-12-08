@@ -13,7 +13,7 @@ html,body{margin:0;min-height:100%;background:#f5f8fb;font-family:system-ui,-app
 </style>
 </head>
 <body>
-<div class="boot" id="boot"><div class="box"><div class="spin"></div><strong>Atualizando Gestão ACS 360 · V42…</strong></div></div>
+<div class="boot" id="boot"><div class="box"><div class="spin"></div><strong>Atualizando Gestão ACS 360 · V42.4…</strong></div></div>
 <script>
 (async()=>{
   try{
@@ -85,6 +85,11 @@ html,body{margin:0;min-height:100%;background:#f5f8fb;font-family:system-ui,-app
 
     // V42: indicadores derivados de marcadores individuais, sem alterar dados.
     const v42replace=(oldValue,newValue)=>{if(!h.includes(oldValue))throw new Error('Interface V42: elemento esperado ausente');h=h.replace(oldValue,newValue)};
+    v42replace("function openVisit(id){location.href=personalUrl('../acs-visita-campo/',id)}","function openVisit(id,agendaId='',routeDate=''){const u=new URL('../acs-visita-campo-v42/',location.href);u.searchParams.set('person',id);if(agendaId){u.searchParams.set('agenda',agendaId);u.searchParams.set('date',routeDate)}location.href=u.href}");
+    v42replace("data-rvisit=\"${E(x.person_id)}\"","data-rvisit=\"${E(x.person_id)}\" data-agenda=\"${E(x.id)}\"");
+    v42replace("b.onclick=()=>openVisit(b.dataset.rvisit)","b.onclick=()=>openVisit(b.dataset.rvisit,b.dataset.agenda,state.routeDate)");
+    v42replace("const state={page:'families',","const __routeBack=(__accessUrl.searchParams.get('route')||'');\nconst __validRoute=/^\\d{4}-\\d{2}-\\d{2}$/.test(__routeBack);\nconst state={page:__validRoute?'plan':'families',");
+    v42replace("routeDate:new Date().toISOString().slice(0,10)","routeDate:__validRoute?__routeBack:new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'})");
     v42replace("tabagista:'Tabagismo'}","tabagista:'Tabagismo',alcool:'Uso de álcool',outrasDrogas:'Uso de outras drogas'}");
     const familyTagsV42="function familyTags(x){\n  const f=x.family_flags||{},members=x.members||[],arrimo=x.arrimo||members.find(p=>p.role==='responsavel'),a=[];\n  const truth=v=>v===true||v==='true';\n  const has=(p,keys)=>keys.some(k=>truth(p?.flags?.[k]));\n  const fields=[\n    [['gestante'],'Gestante','preg',true],\n    [['puerpera'],'Puérpera','preg',false],\n    [['hipertenso'],'HAS','has',true],\n    [['diabetico'],'Diabetes','dm',true],\n    [['acamado'],'Acamado','high',true],\n    [['domiciliado'],'Domiciliado','high',true],\n    [['oncologia'],'Oncologia','high',false],\n    [['saudeMental','saude_mental'],'Saúde mental','mental',false],\n    [['pcd'],'PCD','',false],[['asma'],'Asma','',false],\n    [['tabagista'],'Tabagismo','',false],[['alcool'],'Uso de álcool','',false],\n    [['outrasDrogas'],'Uso de outras drogas','',false]\n  ];\n  for(const [keys,label,cls,legacyFamily] of fields){\n    const own=has(arrimo,keys);\n    if(own||members.some(p=>has(p,keys))||(legacyFamily&&keys.some(k=>truth(f[k])))){\n      a.push('<span class=\"tag '+cls+'\" data-condition=\"'+keys[0]+'\">'+(own?'':'Família c/ ')+label+'</span>');\n    }\n  }\n  if(f.idade_65_mais||members.some(p=>age(p)>=65))a.push('<span class=\"tag age\">Família 65+</span>');\n  if(f.menor_1_ano||f.idade_1_a_menor_2||members.some(p=>age(p)!=null&&age(p)<2))a.push('<span class=\"tag child\">Criança &lt;2</span>');\n  return a.join('');\n}";
     const familyTagsPattern=/function familyTags\(x\)\{[\s\S]*?\}\nfunction groupFamilies/;
