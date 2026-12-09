@@ -88,7 +88,7 @@
  try{
    await receivePrivateActivation();
    if(!(await validateAccess()))return;
-   const r=await fetch('./index-v42.html?force=20261208-v42-4',{cache:'no-store'});
+   const r=await fetch('./index-v42.html?force=20261209-roteiro-v42-4',{cache:'no-store'});
    if(!r.ok)throw new Error('Falha ao carregar a aplicação');
    let h=await r.text();
    h=h.replace(
