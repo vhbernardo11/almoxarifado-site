@@ -16,7 +16,7 @@ const source=qs.get('source')||'Gestão ACS 360';
 const root=document.getElementById('root');
 const topStatus=document.getElementById('top-status');
 const backBtn=document.getElementById('back');
-const state={person:null,family:null,members:[],selected:new Set(),scope:'individual',date:agendaId&&/^\d{4}-\d{2}-\d{2}$/.test(routeDate)?routeDate:todayLocal(),completeAgenda:false,time:'',generalNotes:'',member:{},groupId:crypto.randomUUID(),saving:false,signature:false,canvas:null,ctx:null};
+const state={person:null,family:null,members:[],selected:new Set(),scope:'individual',date:todayLocal(),completeAgenda:false,time:'',generalNotes:'',member:{},groupId:crypto.randomUUID(),saving:false,signature:false,canvas:null,ctx:null};
 state.time=(()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')})();
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
